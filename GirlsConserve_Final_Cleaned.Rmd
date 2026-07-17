@@ -1,0 +1,716 @@
+---
+title: "GirlsConserve Analysis"
+author: "Daniel Bisgrove & Caitlin Hawley"
+date: "2026-07-01"
+output: html_document
+---
+
+------------------------------------------------------------------------
+
+## Load Libraries
+
+```{r libraries, message=FALSE, warning=FALSE}
+
+#Insert working directory
+setwd("I:/My Drive/JOBS/My GirlsConserve/R_GirlsConserve")
+
+library(tidyverse)
+library(ggplot2)
+library(gghighlight)
+library(ggrepel)
+library(ggsci)
+library(viridis)
+library(corrplot)
+library(car)
+library(ltm)
+library(vtable)
+library(dplyr)
+library(lmtest)
+library(magick)
+library(broom)
+```
+
+## Load Data
+
+```{r}
+
+gc_full <- read.csv("I:/My Drive/JOBS/My GirlsConserve/R_GirlsConserve/Data/GirlsConserve.csv")
+
+```
+
+------------------------------------------------------------------------
+
+## Scale Construction
+
+### Eco-Affinity
+
+```{r}
+Affinity_Scale <- subset(gc_full, select = c(Affinity1, Affinity2, Affinity3,
+                                              Affinity4, Affinity5, Affinity6,
+                                              Affinity7, Affinity8))
+cronbach.alpha(Affinity_Scale, na.rm = TRUE)
+# Cronbach: ~0.726
+
+Affinity_Scale$Affinity_Score <- rowMeans(Affinity_Scale, na.rm = TRUE)
+gc_full$Affinity_Score <- Affinity_Scale$Affinity_Score
+```
+
+### Eco-Awareness
+
+```{r}
+Aware_Scale <- subset(gc_full, select = c(Aware1, Aware2, Aware3, Aware4,
+                                           Aware5, Aware6, Aware7, Aware8))
+cronbach.alpha(Aware_Scale, na.rm = TRUE)
+# Cronbach: ~0.895
+
+Aware_Scale$Aware_Score <- rowMeans(Aware_Scale, na.rm = TRUE)
+gc_full$Aware_Score <- Aware_Scale$Aware_Score
+```
+
+### Career Decision-Making Scales
+
+```{r}
+# Full 9-item STEM Career Scale
+Career_Scale <- subset(gc_full, select = c(Career1, Career2, Career3, Career4,
+                                            Career5, Career6, Career7, Career8,
+                                            Career9))
+cronbach.alpha(Career_Scale, na.rm = TRUE)
+# Cronbach: ~0.919
+
+Career_Scale$Career_Score <- rowMeans(Career_Scale, na.rm = TRUE)
+gc_full$Career_Score <- Career_Scale$Career_Score
+
+# 4-item Conservation Career Scale (items 6-9 only)
+Conservation_Career_Scale <- subset(gc_full, select = c(Career6, Career7, Career8, Career9))
+cronbach.alpha(Conservation_Career_Scale, na.rm = TRUE)
+# Cronbach: ~0.857
+
+Conservation_Career_Scale$Conservation_Career_Score <- rowMeans(Conservation_Career_Scale, na.rm = TRUE)
+gc_full$Conservation_Career_Score <- Conservation_Career_Scale$Conservation_Career_Score
+```
+
+### Self-Efficacy for Environmental Action (SEEA)
+
+```{r}
+# SEEA is referred to as EcoAction
+# Reverse code
+gc_full$EcoAction6 <- (gc_full$FLIP_EcoAction6 - 6)  
+gc_full$EcoAction8 <- (gc_full$FLIP_EcoAction8 - 6) 
+
+EcoAction_Scale <- subset(gc_full, select = c(EcoAction1, EcoAction2, EcoAction3,
+                                               EcoAction4, EcoAction5, EcoAction6,
+                                               EcoAction7, EcoAction8))
+cronbach.alpha(EcoAction_Scale, na.rm = TRUE)
+# Cronbach: ~0.821
+
+EcoAction_Scale$EcoAction_Score <- rowMeans(EcoAction_Scale, na.rm = TRUE)
+gc_full$EcoAction_Score <- EcoAction_Scale$EcoAction_Score
+```
+
+### College Barriers Scale
+
+```{r college-barriers}
+
+# Reverse code all items so that higher score = more concern/hesitancy
+gc_full$Col_App_Cost        <- (6 - gc_full$Col_App_Cost)
+gc_full$Col_Expense         <- (6 - gc_full$Col_Expense)
+gc_full$Col_App_Process     <- (6 - gc_full$Col_App_Process)
+gc_full$Col_No_Helper       <- (6 - gc_full$Col_No_Helper)
+gc_full$Col_Not_Smart       <- (6 - gc_full$Col_Not_Smart)
+gc_full$Col_Not_Good        <- (6 - gc_full$Col_Not_Good)
+gc_full$Col_Not_Represented <- (6 - gc_full$Col_Not_Represented)
+gc_full$Col_Few_Women       <- (6 - gc_full$Col_Few_Women)
+gc_full$Col_Discouraged     <- (6 - gc_full$Col_Discouraged)
+gc_full$Col_Hesitancy       <- (6 - gc_full$Col_Hesitancy)
+
+College_Barriers <- subset(gc_full, select = c(Col_App_Cost, Col_Expense,
+                                                Col_App_Process, Col_No_Helper,
+                                                Col_Not_Smart, Col_Not_Good,
+                                                Col_Not_Represented, Col_Few_Women,
+                                                Col_Discouraged))
+cronbach.alpha(College_Barriers, na.rm = TRUE)
+# Cronbach: ~0.86
+
+College_Barriers$College_Barriers_Score <- rowMeans(College_Barriers, na.rm = TRUE)
+gc_full$College_Barriers_Score <- College_Barriers$College_Barriers_Score
+# Higher score = more hesitant / more barriers
+```
+
+### College Composite Scales
+
+```{r}
+
+# Composite College Representation Concern Score
+gc_full$College_Rep_Concern_Score <- rowMeans(
+  gc_full[, c("Col_Not_Represented", "Col_Few_Women")],
+  na.rm = TRUE)
+
+
+ # Composite College Cost Concern Score
+gc_full$College_Cost_Concern_Score <- rowMeans(
+ gc_full[, c("Col_App_Cost", "Col_Expense")],
+ na.rm = TRUE)
+```
+
+------------------------------------------------------------------------
+
+## Cleaned Data & Subsets
+
+```{r}
+gc <- subset(gc_full, select = c(Pre_Post, Affinity_Score, Aware_Score,
+                                  Career_Score, Conservation_Career_Score, EcoAction_Score,
+                                  Col_Hesitancy, College_Barriers_Score,
+                                  Col_App_Cost, Col_Expense, Col_App_Process,
+                                  Col_No_Helper, Col_Not_Smart, Col_Not_Good,
+                                  Col_Not_Represented, Col_Few_Women,
+                                  Col_Discouraged, College_Rep_Concern_Score, College_Cost_Concern_Score, Gender, Race))
+
+
+#Subsets, taking out any males, looking at pre and post
+girls_only <- subset(gc_full, Gender != "Male")
+pre_girls_only <- subset(gc_full, Gender != "Male" & Pre_Post == 0)
+post_girls_only <- subset(gc_full, Gender != "Male" & Pre_Post == 1)
+
+```
+
+------------------------------------------------------------------------
+
+## Descriptive Statistics
+
+```{r}
+
+# Calculate means and SDs for all variables
+print(means_and_sds <- girls_only %>%
+    group_by(Pre_Post) %>%
+  summarise(across(
+    c(Affinity_Score, Aware_Score, Career_Score, 
+      Conservation_Career_Score, EcoAction_Score, 
+      Col_Hesitancy, College_Barriers_Score,Col_App_Cost, 
+      Col_Expense,Col_App_Process, 
+      Col_No_Helper,Col_Not_Smart, Col_Not_Good, 
+      Col_Not_Represented, Col_Few_Women, Col_Discouraged,
+      College_Rep_Concern_Score, College_Cost_Concern_Score),
+    list(
+      Mean = ~ mean(., na.rm = TRUE),  #calculate mean and sd, take out NAs
+      SD = ~ sd(., na.rm = TRUE),
+      CI_Error = ~ {                  # calculate CI error using t distribution
+        v <- na.omit(.)
+        n <- length(v)
+        if(n < 2) return(0)
+        se <- sd(v) / sqrt(n)
+        qt(0.975, df = n - 1) * se
+      }),
+    .names = "{.col}___{.fn}"
+  )) %>%
+  # Pivot  everything to long except Pre_Post
+  pivot_longer(cols = -Pre_Post, names_to = "Variable", values_to = "Value") %>%
+  separate(Variable, into = c("Scale", "Metric"), sep = "___") %>% #separate out whether the value is a mean or an sd
+  pivot_wider(names_from = Metric, values_from = Value) %>% # pivot wider
+  mutate(Lower_Bound = Mean - CI_Error,    #make values called Lower and Upper Bound based on Mean - the CI Error
+         Upper_Bound = Mean + CI_Error) %>%
+    pivot_wider(   #pivot wider again
+    names_from = Pre_Post,
+    values_from = c(Mean, SD, CI_Error, Lower_Bound, Upper_Bound),  #paste in the values
+    names_glue = "{ifelse(Pre_Post == 0, 'Pre', 'Post')}_{.value}") %>%  #add Pre_ or Post_
+  dplyr::select(  #order the table so Pre comes first
+    Scale,
+    Pre_Mean, Pre_SD, Pre_CI_Error, Pre_Lower_Bound, Pre_Upper_Bound,
+    Post_Mean, Post_SD, Post_CI_Error, Post_Lower_Bound, Post_Upper_Bound)
+    )
+
+#------------------------------------------------------------------------
+
+# Calculate percent of scores above 3 (higher than a neutral response)
+
+print(percent_above_3 <- girls_only %>%
+  group_by(Pre_Post) %>% #group by pre vs post
+  summarise(across( # Calculate the % of scores > 3 
+    c(Affinity_Score, Aware_Score, Career_Score, 
+      Conservation_Career_Score, EcoAction_Score, 
+      Col_Hesitancy, College_Barriers_Score,Col_App_Cost, 
+      Col_Expense,Col_App_Process, 
+      Col_No_Helper,Col_Not_Smart, Col_Not_Good, 
+      Col_Not_Represented, Col_Few_Women, Col_Discouraged,
+      College_Rep_Concern_Score, College_Cost_Concern_Score), 
+    ~ mean(. > 3, na.rm = TRUE) * 100 # Calculate percent above 3
+  )) %>%
+  # Pivot to long
+  pivot_longer(cols = -Pre_Post, names_to = "Variable", values_to = "Percentage_Above_3") %>%
+  # pivot wider to make into 3 rows
+  pivot_wider(names_from = Pre_Post, values_from = Percentage_Above_3, names_glue = "{ifelse(Pre_Post == 0, 'Pre_Greater_Than_3', 'Post_Greater_Than_3')}")
+)
+
+#------------------------------------------------------------------------
+
+# Join tables
+descriptives_gc <- means_and_sds %>%
+  left_join(percent_above_3, by=c("Scale" = "Variable"))
+
+```
+
+------------------------------------------------------------------------
+
+## Visualizations
+
+### Correlation Matrix (All Students)
+
+```{r}
+
+## All Students
+gc_numeric <- subset(gc, select = c(Affinity_Score, Aware_Score, Career_Score,
+                                     EcoAction_Score, Col_Hesitancy,
+                                     College_Barriers_Score))
+cormatrix <- cor(gc_numeric, use = "complete.obs")
+corrplot(cormatrix, method = "pie")
+
+## Girls Only
+girls_corrplot<- subset(girls_only, select = c(Affinity_Score, Aware_Score, Career_Score,
+                                     EcoAction_Score, Col_Hesitancy,
+                                     College_Barriers_Score))
+
+cormatrix <- cor(girls_corrplot, use = "complete.obs")
+corrplot(cormatrix, method = "pie")
+
+```
+
+### Pre/Post Box Plots (Girls Only)
+
+```{r}
+# make Pre-Post a factor
+girls_only$Pre_Post <- as.factor(girls_only$Pre_Post)
+
+plot(girls_only$Pre_Post, girls_only$Affinity_Score, xlab = "Pre (0) vs. Post (1)", main = "Eco-Affinity")
+plot(girls_only$Pre_Post, girls_only$Aware_Score, xlab = "Pre (0) vs. Post (1)",  main = "Eco-Awareness")
+plot(girls_only$Pre_Post, girls_only$Career_Score, xlab = "Pre (0) vs. Post (1)",   main = "Career Score")
+plot(girls_only$Pre_Post, girls_only$EcoAction_Score, xlab = "Pre (0) vs. Post (1)", main = "SEEA Score")
+plot(girls_only$Pre_Post, girls_only$Col_Hesitancy, xlab = "Pre (0) vs. Post (1)",  main = "College Hesitancy")
+plot(girls_only$Pre_Post, girls_only$College_Barriers_Score, xlab = "Pre (0) vs. Post (1)", main = "College Barriers)")
+plot(girls_only$Pre_Post, girls_only$College_Rep_Concern_Score, xlab = "Pre (0) vs. Post (1)", main = "College Representation Concern")
+plot(girls_only$Pre_Post, girls_only$College_Cost_Concern_Score, xlab = "Pre (0) vs. Post (1)", main = "College Cost Concern")
+
+#------------------------------------------------------------------------
+# Facet Plot
+girls_only %>%
+  dplyr::select(Pre_Post, Affinity_Score, Aware_Score, Career_Score, 
+         EcoAction_Score, Col_Hesitancy, College_Barriers_Score, College_Rep_Concern_Score, College_Cost_Concern_Score) %>%
+  pivot_longer(  # Reshape from wide to long
+    cols = -Pre_Post, 
+    names_to = "Variable", 
+    values_to = "Score"
+  ) %>%
+  mutate(Variable = case_when(
+    Variable == "Affinity_Score" ~ "Eco-Affinity",
+    Variable == "Aware_Score" ~ "Eco-Awareness",
+    Variable == "Career_Score" ~ "Career Score",
+    Variable == "EcoAction_Score" ~ "SEEA Score",
+    Variable == "Col_Hesitancy" ~ "College Hesitancy",
+    Variable == "College_Barriers_Score" ~ "College Barriers",
+    Variable == "College_Rep_Concern_Score" ~ "Representation Concern",
+    Variable == "College_Cost_Concern_Score" ~ "Cost Concern"
+  )) %>%
+  ggplot(aes(x = factor(Pre_Post), y = Score, fill = factor(Pre_Post))) +
+  geom_boxplot(alpha = 0.7, outlier.shape = 16) +
+  geom_jitter(width = 0.1, alpha = 0.3) + 
+  facet_wrap(~Variable)+
+  #facet_wrap(~ Variable, scales = "free_y", nrow = 2) + # "free_y" lets each metric keep its own y-axis scale
+  labs(
+    x = "Pre (0) vs. Post (1)",
+    y = "Score Value",
+    title = "Pre vs. Post Changes Across Measured Scales"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none", 
+    strip.text = element_text(face = "bold", size = 11), # Bolds facet headers
+    panel.grid.minor = element_blank()
+  )
+
+
+```
+
+### College Barrier Item Histograms (Girls Only)
+
+```{r}
+
+# Summary for Pre Test, girls only
+summary(pre_girls_only$Col_Hesitancy)     # mean ~1.8
+summary(pre_girls_only$Col_App_Cost)      # mean ~3.15
+summary(pre_girls_only$Col_Expense)       # mean ~3.3
+summary(pre_girls_only$Col_App_Process)   # mean ~3.15
+summary(pre_girls_only$Col_No_Helper)     # mean ~2.55
+summary(pre_girls_only$Col_Not_Smart)     # mean ~2.60
+summary(pre_girls_only$Col_Not_Good)      # mean ~2.85
+summary(pre_girls_only$Col_Not_Represented) # mean ~3.1
+summary(pre_girls_only$Col_Few_Women)     # mean ~2.9
+summary(pre_girls_only$Col_Discouraged)   # mean ~2.85
+
+#------------------------------------------------------------------------
+
+# Summary for Post Test, girls only
+summary(post_girls_only$Col_Hesitancy)      # mean ~2.2, higher than pre
+summary(post_girls_only$Col_App_Cost)       # mean ~3.42
+summary(post_girls_only$Col_Expense)        # mean ~3.95
+summary(post_girls_only$Col_App_Process)    # mean ~3.37
+summary(post_girls_only$Col_No_Helper)      # mean ~3.11
+summary(post_girls_only$Col_Not_Smart)      # mean ~3.26
+summary(post_girls_only$Col_Not_Good)       # mean ~3.37
+summary(post_girls_only$Col_Not_Represented) # mean ~2.95, LOWER than pre
+summary(post_girls_only$Col_Few_Women)      # mean ~2.95
+summary(post_girls_only$Col_Discouraged)    # mean ~2.63, lower than pre
+```
+
+------------------------------------------------------------------------
+
+## Model Selection
+
+```{r}
+# ── Three-predictor models
+m1 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Rep_Concern_Scale + College_Cost_Concern_Scale, data = post_girls_only) # <-- Final model
+m2 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Rep_Concern_Scale + Affinity_Score,             data = post_girls_only)
+m3 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Rep_Concern_Scale + Aware_Score,                data = post_girls_only)
+m4 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Cost_Concern_Scale + Affinity_Score,            data = post_girls_only)
+m5 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Cost_Concern_Scale + Aware_Score,               data = post_girls_only)
+m6 <- lm(Conservation_Career_Score ~ EcoAction_Score + Affinity_Score + Aware_Score,                           data = post_girls_only)
+m7 <- lm(Conservation_Career_Score ~ College_Rep_Concern_Scale + College_Cost_Concern_Scale + Affinity_Score, data = post_girls_only)
+m8 <- lm(Conservation_Career_Score ~ College_Rep_Concern_Scale + College_Cost_Concern_Scale + Aware_Score,    data = post_girls_only)
+m9 <- lm(Conservation_Career_Score ~ College_Rep_Concern_Scale + Affinity_Score + Aware_Score,               data = post_girls_only)
+m10 <- lm(Conservation_Career_Score ~ College_Cost_Concern_Scale + Affinity_Score + Aware_Score,              data = post_girls_only)
+
+#------------------------------------------------------------------------
+# ── Four-predictor models 
+m11 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Rep_Concern_Scale + College_Cost_Concern_Scale + Affinity_Score, data = post_girls_only)
+m12 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Rep_Concern_Scale + College_Cost_Concern_Scale + Aware_Score,    data = post_girls_only)
+m13 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Rep_Concern_Scale + Affinity_Score + Aware_Score,               data = post_girls_only)
+m14 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Cost_Concern_Scale + Affinity_Score + Aware_Score,              data = post_girls_only)
+m15 <- lm(Conservation_Career_Score ~ College_Rep_Concern_Scale + College_Cost_Concern_Scale + Affinity_Score + Aware_Score, data = post_girls_only)
+
+#------------------------------------------------------------------------
+# ── Five-predictor Global model 
+m16 <- lm(Conservation_Career_Score ~ EcoAction_Score + College_Rep_Concern_Scale + College_Cost_Concern_Scale + Affinity_Score + Aware_Score, data = post_girls_only)
+
+
+#------------------------------------------------------------------------
+# Build table to compare models
+
+model_list <- list(
+  m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15,
+  m16
+)
+
+#Name each model
+model_names <- c(
+  "SEEA + Rep Concern + Cost Concern  ← FINAL MODEL",
+  "SEEA + Rep Concern + Affinity",
+  "SEEA + Rep Concern + Awareness",
+  "SEEA + Cost Concern + Affinity",
+  "SEEA + Cost Concern + Awareness",
+  "SEEA + Affinity + Awareness",
+  "Rep Concern + Cost Concern + Affinity",
+  "Rep Concern + Cost Concern + Awareness",
+  "Rep Concern + Affinity + Awareness",
+  "Cost Concern + Affinity + Awareness",
+  "SEEA + Rep + Cost + Affinity",
+  "SEEA + Rep + Cost + Awareness",
+  "SEEA + Rep + Affinity + Awareness",
+  "SEEA + Cost + Affinity + Awareness",
+  "Rep + Cost + Affinity + Awareness",
+  "SEEA + Rep + Cost + Affinity + Awareness (Global)"
+)
+
+#make the table, round the decimals
+model_table <- data.frame(
+  Model  = model_names,
+  AIC    = round(sapply(model_list, AIC), 2),
+  BIC    = round(sapply(model_list, BIC), 2),
+  Adj_R2 = round(sapply(model_list, function(m) summary(m)$adj.r.squared), 3),
+  N      = sapply(model_list, function(m) nobs(m))
+)
+
+# Sort by AIC so the best-fitting model rises to the top
+model_table <- model_table[order(model_table$AIC), ]
+
+print(model_table)
+```
+
+------------------------------------------------------------------------
+
+
+## Final Regression — (Post Responses Only, Girls Only)
+
+```{r}
+
+(Table2_lm <- lm(Career_Score ~ EcoAction_Score + College_Rep_Concern_Score + College_Cost_Concern_Score,
+                data = post_girls_only) |> 
+  summary())  #print out summary at same time
+
+AIC(Table2_lm); BIC(Table2_lm)  #get AIC and BIC
+
+
+```
+
+
+------------------------------------------------------------------------
+## Table Outputs
+
+### Table 1--Descriptive Stats
+```{r}
+
+
+table1_labels <- data.frame(
+  Measure = c( #names of vars
+    "Eco-Affinity",
+    "Eco-Awareness",
+    "Self-Efficacy for Environmental Action (SEEA)",
+    "Career Decision-Making Including Conservation Career Interest",
+    "Conservation Career Interest",
+    "College Expense",
+    "Application Costs",
+    "Application Process",
+    "Not Good Enough at Subject",
+    "Not Smart Enough",
+    "No Helper for Applications",
+    "Composite Representation Concern",
+    "Do Not Feel Represented",
+    "Not Many Women in Field",
+    "Have Been Discouraged"
+  ),  
+  Variable_Name = c(
+    "Affinity_Score", "Aware_Score", "EcoAction_Score",
+    "Career_Score", "Conservation_Career_Score", "Col_Expense", "Col_App_Cost", 
+    "Col_App_Process", "Col_Not_Good", "Col_Not_Smart", 
+    "Col_No_Helper", "College_Rep_Concern_Score", "Col_Not_Represented", 
+    "Col_Few_Women", "Col_Discouraged"
+  ))
+    
+##Join table1_labels with descriptives_gc dataframe
+table1_cleaned <- table1_labels %>%
+  left_join(descriptives_gc, by = c("Variable_Name" = "Scale")) %>%   
+  mutate(   # ROUNDING to appropriate decimal numbers and adding % symbol where needed
+    Pre_Percent  = ifelse(!is.na(Pre_Greater_Than_3), paste0(round(Pre_Greater_Than_3, 0), "%"), ""),  
+    Post_Percent = ifelse(!is.na(Post_Greater_Than_3), paste0(round(Post_Greater_Than_3, 0), "%"), ""),
+    Pre_Mean = ifelse(!is.na(Pre_Mean), as.character(round(Pre_Mean, 2)), ""),
+    Pre_CI   = ifelse(!is.na(Pre_Lower_Bound), paste0("[", round(Pre_Lower_Bound, 2), ", ", round(Pre_Upper_Bound, 2), "]"), ""), #put the CI upper and lower bound in a bracket: [X, Y]
+    Post_Mean = ifelse(!is.na(Post_Mean), as.character(round(Post_Mean, 2)), ""),
+    Post_CI   = ifelse(!is.na(Post_Lower_Bound), paste0("[", round(Post_Lower_Bound, 2), ", ", round(Post_Upper_Bound, 2), "]"), "")
+  ) %>%
+  # only include Percents >3, Means, CIs, and 
+  dplyr::select(
+    Measure, 
+    Pre_Percent, Pre_Mean, Pre_CI, 
+    Post_Percent, Post_Mean, Post_CI
+  )
+
+
+# Make the Table with kbl()
+table1 <- table1_cleaned %>%
+  kbl(
+    col.names = c("Measure",
+                  "% >3", "Mean", "95% CI",
+                  "% >3", "Mean", "95% CI"),
+    # Align 1st column LEFT and the rest centered
+    align = c("l", "c", "c", "c", "c", "c", "c"),
+    caption = "Table 1. Descriptive Statistics and Pre-Post Comparisons."
+  ) %>%
+  kable_classic(full_width = FALSE, html_font = "Times New Roman") %>%
+  add_header_above(
+    # Adjusted spacer from 2 to 1 since 'Measure' is now the only label column
+    c(" " = 1,
+      "Pre-Survey (n = 20)" = 3,
+      "Post-Survey (n = 19)" = 3)
+  ) %>%
+  row_spec(1:15, bold = FALSE) %>%
+  footnote(
+    general = "Pre-survey n = 20, post-survey n = 19. All composite measures use 5-point Likert scales where a score >3 indicates overall agreement. Individual barrier items are components of their respective composite scales.",
+    general_title = "Note.",
+    footnote_as_chunk = TRUE
+  )
+
+# Print
+table1
+
+
+# Save Table
+save_kable(table1, 
+           file = "Output/table1_Descriptives.png", 
+           zoom = 2)
+
+```
+
+
+### Table 1--With Categories
+```{r}
+table1_categories_labels <- data.frame(
+  Measure = c( #names of vars
+    #Core Scales
+    "Eco-Affinity",
+    "Eco-Awareness",
+    "Self-Efficacy for Environmental Action (SEEA)",
+    "Career Decision-Making Including Conservation Career Interest",
+    "Conservation Career Interest",
+    
+     #COSTS
+    "Composite Cost Concern",
+    "College Expense",
+    "Application Costs",
+    "Application Process",
+    
+    #REPRESENTATION
+    "Composite Representation Concern",
+    "Do Not Feel Represented",
+    "Not Many Women in Field",
+    "Have Been Discouraged",
+   
+    #ACADEMIC PREPAREDNESS
+    "Not Good Enough at Subject",
+    "Not Smart Enough",
+    "No Helper for Applications"
+  ),  
+  Variable_Name = c(
+    #Core Scales
+    "Affinity_Score", "Aware_Score", "EcoAction_Score",
+    "Career_Score", "Conservation_Career_Score",
+    #COST
+    "College_Cost_Concern_Score", "Col_Expense", "Col_App_Cost", 
+    "Col_App_Process", 
+    
+    #REPRESENTATION
+    "College_Rep_Concern_Score", "Col_Not_Represented", 
+    "Col_Few_Women",
+    
+    #ACADEMIC PREPAREDNESS
+    "Col_Discouraged",
+    "Col_Not_Good", "Col_Not_Smart", 
+    "Col_No_Helper"
+  ))
+    
+##Join table1_labels with descriptives_gc dataframe
+table1_categories_cleaned <- table1_categories_labels %>%
+  left_join(descriptives_gc, by = c("Variable_Name" = "Scale")) %>%   
+  mutate(   # ROUNDING to appropriate decimal numbers and adding % symbol where needed
+    Pre_Percent  = ifelse(!is.na(Pre_Greater_Than_3), paste0(round(Pre_Greater_Than_3, 0), "%"), ""),  
+    Post_Percent = ifelse(!is.na(Post_Greater_Than_3), paste0(round(Post_Greater_Than_3, 0), "%"), ""),
+    Pre_Mean = ifelse(!is.na(Pre_Mean), as.character(round(Pre_Mean, 2)), ""),
+    Pre_CI   = ifelse(!is.na(Pre_Lower_Bound), paste0("[", round(Pre_Lower_Bound, 2), ", ", round(Pre_Upper_Bound, 2), "]"), ""), #put the CI upper and lower bound in a bracket: [X, Y]
+    Post_Mean = ifelse(!is.na(Post_Mean), as.character(round(Post_Mean, 2)), ""),
+    Post_CI   = ifelse(!is.na(Post_Lower_Bound), paste0("[", round(Post_Lower_Bound, 2), ", ", round(Post_Upper_Bound, 2), "]"), "")
+  ) %>%
+  # only include Percents >3, Means, CIs, and 
+  dplyr::select(
+    Measure, 
+    Pre_Percent, Pre_Mean, Pre_CI, 
+    Post_Percent, Post_Mean, Post_CI
+  )
+
+
+# Make the Table with kbl()
+table1_categories <- table1_categories_cleaned %>%
+  kbl(
+    col.names = c("Measure",
+                  "% >3", "Mean", "95% CI",
+                  "% >3", "Mean", "95% CI"),
+    # Align 1st column LEFT and the rest centered
+    align = c("l", "c", "c", "c", "c", "c", "c"),
+    caption = "Table 1. Descriptive Statistics and Pre-Post Comparisons."
+  ) %>%
+  kable_classic(full_width = FALSE, html_font = "Times New Roman") %>%
+  add_header_above(
+    # Adjusted spacer from 2 to 1 since 'Measure' is now the only label column
+    c(" " = 1,
+      "Pre-Survey (n = 20)" = 3,
+      "Post-Survey (n = 19)" = 3)
+  ) %>%
+  pack_rows("Core Environmental & Career Attitude Measures", 1, 5) %>%
+  pack_rows("College Cost Concerns", 6, 9) %>%
+  pack_rows("College Representation Concerns", 10, 12) %>%
+  pack_rows("Additional College Concerns", 13, 16) %>%
+  footnote(
+    general = "Pre-survey n = 20, post-survey n = 19. All composite measures use 5-point Likert scales where a score >3 indicates overall agreement. Individual barrier items are components of their respective composite scales.",
+    general_title = "Note.",
+    footnote_as_chunk = TRUE
+  )
+
+# Print
+table1_categories
+
+
+# Save Table
+save_kable(table1, 
+           file = "Output/table1_Descriptives_Categories.png", 
+           zoom = 2)
+
+```
+
+
+### Table 2--Regression Table
+```{r}
+   
+
+#pull regression values
+model_data<-tidy(Table2_lm, conf.int=TRUE, conf.level = 0.95)
+
+#make the labels
+table2_labels <- data.frame(
+  term = c(
+    "(Intercept)",
+    "EcoAction_Score",
+    "College_Rep_Concern_Score",
+    "College_Cost_Concern_Score"
+  ),
+  clean_label = c("Intercept",
+    "Self-Efficacy for Environmental Action Scale Score",
+    "College Representation Concern Scale Score",
+    "College Cost Concern Scale Score"))
+
+#join the labels with the model data
+table2_data <- table2_labels %>%
+  left_join(model_data, by = "term") %>%
+  mutate(
+    # Round estimates and intervals to 2 decimal places
+    Coefficient = round(estimate, 2),
+    CI_Lower = ifelse(term == "(Intercept)", "—", as.character(round(conf.low, 2))),
+    CI_Upper = ifelse(term == "(Intercept)", "—", as.character(round(conf.high, 2))),
+    
+    # Format p-values to show significance stars
+    P_Value = case_when(
+      p.value < 0.001 ~ "<0.001***",
+      p.value < 0.01  ~ paste0(round(p.value, 4), "**"),
+      p.value < 0.05  ~ paste0(round(p.value, 3), "*"),
+      TRUE            ~ as.character(round(p.value, 3))
+    )
+  ) %>%
+  # Select and rename to match final table structure
+  dplyr::select(
+    term = clean_label, 
+    Coefficient, 
+    p = P_Value, 
+    CI_Lower, 
+    CI_Upper
+  )
+
+
+#MAKE TABLE
+table2<-table2_data %>%
+  kbl(
+    col.names = c("Variable", "Coefficient", "p", 
+                  "95% CI Lower", "95% CI Upper"),
+    align = c("l", "c", "c", "c", "c"),
+    caption = "Table 2. Linear Regression Model Predicting Career Decision Making and Conservation Career Interest."
+  ) %>%
+  kable_classic(full_width = FALSE, html_font = "Times New Roman") %>%
+  add_header_above(
+    c("Post Responses Only (N = 18). Adjusted R² = 0.73." = 5),
+    bold = FALSE,
+    line = FALSE
+  ) %>%
+  footnote(
+    general = "** p < 0.01, *** p < 0.001",
+    general_title = "Note.",
+    footnote_as_chunk = TRUE
+  )
+
+#SAVE TABLE
+save_kable(table2, file = "Output/table2_Regression.png"
+           , zoom = 2)
+
+```
+
